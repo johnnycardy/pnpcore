@@ -11,8 +11,20 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 ### Added
 
 - Support for reading Alerts [jansenbe - Bert Jansen]
+- Allow optional configuration of used SharePointRestClient and MicrosoftGraphClient #1659 [kola-tm]
+- Page API: support for flexible sections! #1682 [czullu - Christian Zuellig]
+- Page API: fix to retain empty, collapsible sections #1682 [czullu - Christian Zuellig]
+- Page API: fix to retain NoImage setting on custom page header #1682 [czullu - Christian Zuellig]
 
 ### Changed
+
+- Moved to version 9.0.0 of System.Text.Json for the .NET Standard build [jansenbe - Bert Jansen]
+- Improved page parsing robustness by allowing control index values to be not defined #1655 [singingknight - Per Jakobsen]
+- Improved page parsing robustness when wrongly decoded quotes #1658 [singingknight - Per Jakobsen]
+- Map dublin timezone correctly #1665 [tikki100 - Oliver Fast]
+- Page API: Escape JSON from the Property value #1674 [PedroMordeP - Pedro Monte]
+- Fix #1656: IList.ReIndexAsync() has no effect. #1677 [lucmoco - Luc Mo Costabella]
+- Fix: Detecting disabled users added to ValidateUsers and ValidateAndEnsureUsersAsync #1671 [kkazala - Kinga]
 
 ## [1.15]
 

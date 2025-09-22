@@ -22,6 +22,55 @@ namespace PnP.Core.Model.SharePoint
         internal const string WebPartHtmlPropertiesAttribute = "data-sp-htmlproperties";
 
         private string propertiesJson;
+
+        public ControlFlexLayoutPosition FlexibleLayoutPosition
+        {
+            get
+            {
+                if (SpControlData == null || SpControlData.FlexibleLayoutPosition == null)
+                {
+                    return null;
+                }
+
+                return new ControlFlexLayoutPosition
+                {
+                    XPos = SpControlData.FlexibleLayoutPosition.LG.X,
+                    YPos = SpControlData.FlexibleLayoutPosition.LG.Y,
+                    Width = SpControlData.FlexibleLayoutPosition.LG.W,
+                    Height = SpControlData.FlexibleLayoutPosition.LG.H,
+                    WpGroupId = SpControlData.FlexibleLayoutPosition.GroupId
+                };
+            }
+            set
+            {
+                if (value != null)
+                {
+                    if (SpControlData == null)
+                    {
+                        SpControlData = new WebPartControlData();
+                    }
+                    SpControlData.FlexibleLayoutPosition = new CanvasControlFlexibleLayoutPosition
+                    {
+                        GroupId = value.WpGroupId,
+                        LG = new CanvasControlFlexibleLayoutPositionLG
+                        {
+                            X = value.XPos,
+                            Y = value.YPos,
+                            W = value.Width,
+                            H = value.Height
+                        }
+                    };
+                }
+                else
+                {
+                    if (SpControlData != null)
+                    {
+                        SpControlData.FlexibleLayoutPosition = null;
+                    }
+                }
+            }
+        }
+
         #endregion
 
         #region construction
@@ -232,7 +281,36 @@ namespace PnP.Core.Model.SharePoint
                         throw new ClientException(ErrorType.Unsupported, PnPCoreResources.Exception_Page_ControlNotAllowedInFullWidthSection);
                     }
                 }
+            }
 
+            BuildControlData(controlIndex);
+
+            StringBuilder html = new StringBuilder();
+            if (UsingSpControlDataOnly || IsHeaderControl)
+            {
+                html.Append($@"<div {CanvasControlAttribute}=""{CanvasControlData}"" {CanvasDataVersionAttribute}=""{CanvasDataVersion}"" {ControlDataAttribute}=""{JsonControlData.Replace("\"", "&quot;")}""></div>");
+            }
+            else
+            {
+                html.Append($@"<div {CanvasControlAttribute}=""{CanvasControlData}"" {CanvasDataVersionAttribute}=""{CanvasDataVersion}"" {ControlDataAttribute}=""{JsonControlData.Replace("\"", "&quot;")}"">");
+                html.Append($@"<div {WebPartAttribute}=""{WebPartData}"" {WebPartDataVersionAttribute}=""{DataVersion}"" {WebPartDataAttribute}=""{JsonWebPartData.Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;")}"">");
+                html.Append($@"<div {WebPartComponentIdAttribute}=""{WebPartId}""></div>");
+                html.Append($@"<div {WebPartHtmlPropertiesAttribute}=""{HtmlProperties}"">");
+                RenderHtmlProperties(ref html);
+                html.Append("</div>");
+                html.Append("</div>");
+                html.Append("</div>");
+            }
+            return html.ToString();
+        }
+
+        /// <summary>
+        /// Builds Control attributes based on current settings, also used by pnpframework
+        /// </summary>
+        public void BuildControlData(float controlIndex)
+        {
+            if (!IsHeaderControl)
+            {
                 WebPartControlData controlData;
                 if (UsingSpControlDataOnly)
                 {
@@ -264,6 +342,7 @@ namespace PnP.Core.Model.SharePoint
                     controlData.AddedFromPersistedData = SpControlData.AddedFromPersistedData;
                     controlData.ReservedHeight = SpControlData.ReservedHeight;
                     controlData.ReservedWidth = SpControlData.ReservedWidth;
+                    controlData.FlexibleLayoutPosition = SpControlData?.FlexibleLayoutPosition;
                 }
                 else
                 {
@@ -273,7 +352,14 @@ namespace PnP.Core.Model.SharePoint
                         controlData.AddedFromPersistedData = true;
                     }
                 }
-
+                if (column.ZoneReflowStrategy.HasValue)
+                {
+                    controlData.ZoneReflowStrategy = new CanvasColumnZoneReflowStrategy { Axis = column.ZoneReflowStrategy.Value };
+                }
+                else
+                {
+                    controlData.ZoneReflowStrategy = null;
+                }
                 controlData.Emphasis = new SectionEmphasis()
                 {
                     ZoneEmphasis = Column.VerticalSectionEmphasis ?? Section.ZoneEmphasis,
@@ -331,6 +417,22 @@ namespace PnP.Core.Model.SharePoint
                     {
                         dataVersion = "2.2";
                     }
+                    else if (webPartType == DefaultWebPart.Hero)
+                    {
+                        dataVersion = "1.7";
+                    }
+                    else if (webPartType == DefaultWebPart.PageFields)
+                    {
+                        dataVersion = "1.1";
+                    }
+                    else if (webPartType == DefaultWebPart.MyDocuments)
+                    {
+                        dataVersion = "1.2";
+                    }
+                    else if (webPartType == DefaultWebPart.PageTitle)
+                    {
+                        dataVersion = "1.6";
+                    }
                 }
 
                 // Set the web part preview image url
@@ -350,16 +452,16 @@ namespace PnP.Core.Model.SharePoint
                 if (string.IsNullOrEmpty(ACECardSize))
                 {
                     webpartData = new WebPartData
-                    { 
-                        Id = controlData.WebPartId, 
-                        InstanceId = controlData.Id, 
-                        Title = Title, 
-                        Description = Description, 
-                        DataVersion = DataVersion, 
-                        Properties = "jsonPropsToReplacePnPRules", 
-                        DynamicDataPaths = "jsonDynamicDataPathsToReplacePnPRules", 
-                        DynamicDataValues = "jsonDynamicDataValuesToReplacePnPRules", 
-                        ServerProcessedContent = "jsonServerProcessedContentToReplacePnPRules" 
+                    {
+                        Id = controlData.WebPartId,
+                        InstanceId = controlData.Id,
+                        Title = Title,
+                        Description = Description,
+                        DataVersion = DataVersion,
+                        Properties = "jsonPropsToReplacePnPRules",
+                        DynamicDataPaths = "jsonDynamicDataPathsToReplacePnPRules",
+                        DynamicDataValues = "jsonDynamicDataValuesToReplacePnPRules",
+                        ServerProcessedContent = "jsonServerProcessedContentToReplacePnPRules"
                     };
                 }
                 else
@@ -434,26 +536,11 @@ namespace PnP.Core.Model.SharePoint
                 JsonWebPartData = JsonWebPartData.Replace("\"jsonServerProcessedContentToReplacePnPRules\"", ServerProcessedContent.ToString());
                 jsonControlData = JsonWebPartData;
             }
-
-            StringBuilder html = new StringBuilder();
-            if (UsingSpControlDataOnly || IsHeaderControl)
-            {
-                html.Append($@"<div {CanvasControlAttribute}=""{CanvasControlData}"" {CanvasDataVersionAttribute}=""{CanvasDataVersion}"" {ControlDataAttribute}=""{JsonControlData.Replace("\"", "&quot;")}""></div>");
-            }
-            else
-            {
-                html.Append($@"<div {CanvasControlAttribute}=""{CanvasControlData}"" {CanvasDataVersionAttribute}=""{CanvasDataVersion}"" {ControlDataAttribute}=""{JsonControlData.Replace("\"", "&quot;")}"">");
-                html.Append($@"<div {WebPartAttribute}=""{WebPartData}"" {WebPartDataVersionAttribute}=""{DataVersion}"" {WebPartDataAttribute}=""{JsonWebPartData.Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;")}"">");
-                html.Append($@"<div {WebPartComponentIdAttribute}=""{WebPartId}""></div>");
-                html.Append($@"<div {WebPartHtmlPropertiesAttribute}=""{HtmlProperties}"">");
-                RenderHtmlProperties(ref html);
-                html.Append("</div>");
-                html.Append("</div>");
-                html.Append("</div>");
-            }
-            return html.ToString();
         }
 
+        #endregion
+
+        #region Internal and private methods
         /// <summary>
         /// Overrideable method that allows inheriting webparts to control the HTML rendering
         /// </summary>
@@ -504,19 +591,25 @@ namespace PnP.Core.Model.SharePoint
                         htmlWriter.Append($@"<div data-sp-prop-name=""{property.Name}"">{property.Value.GetString()}</div>");
                     }
                 }
+
+                if (ServerProcessedContent.TryGetProperty("componentDependencies", out JsonElement componentDependencies))
+                {
+                    foreach (var property in componentDependencies.EnumerateObject())
+                    {
+                        htmlWriter.Append($@"<div data-sp-prop-name=""{property.Name}"" data-sp-component-dependency=""{property.Value.GetString()}""></div>");
+                    }
+                }
             }
             else
             {
                 htmlWriter.Append(HtmlPropertiesData);
             }
         }
-        #endregion
 
-        #region Internal and private methods
         internal override void FromHtml(IElement element, bool isHeader)
         {
             base.FromHtml(element, isHeader);
-                
+
             // Set/update dataVersion if it was provided as html attribute
             var webPartDataVersion = element.GetAttribute(WebPartDataVersionAttribute);
             if (!string.IsNullOrEmpty(webPartDataVersion))
@@ -573,7 +666,13 @@ namespace PnP.Core.Model.SharePoint
                 return;
             }
 
-            var wpJObject = JsonSerializer.Deserialize<JsonElement>(decodedWebPart);
+            decodedWebPart = EscapeJsonValues(decodedWebPart);
+
+            if (!SafeDeserializeDecoded(decodedWebPart, out var wpJObject))
+            {
+                Title = "Failed to deserialize WebPart";
+                return;
+            }
 
             if (wpJObject.TryGetProperty("title", out JsonElement titleProperty))
             {
@@ -658,6 +757,98 @@ namespace PnP.Core.Model.SharePoint
             }
         }
 
+        /// <summary>
+        /// Escape JSON from the Property value
+        /// </summary>
+        /// <param name="decodedWebPart"></param>
+        /// <returns></returns>
+        private static string EscapeJsonValues(string decodedWebPart)
+        {
+            // regular expression to find a unescaped string value (property with html content example: data-config-json=\"{ "k1":"v1", "k2":"{v2}", "k3": ["k4":"v4","k5":"v5"] }\" )
+            System.Text.RegularExpressions.Regex regex = new(@"\\""(.*?)\\""", System.Text.RegularExpressions.RegexOptions.Singleline);
+            // get all matches
+            System.Text.RegularExpressions.MatchCollection matches = regex.Matches(decodedWebPart);
+            if (matches.Count > 0)
+            {
+                string stringSnippet;
+                // Create a regex to find unescaped double quotes in the string snippet
+                System.Text.RegularExpressions.Regex regexUnescaped = new(@"(?<!\\)""", System.Text.RegularExpressions.RegexOptions.Singleline);
+                // iterate over all matches
+                foreach (System.Text.RegularExpressions.Match match in matches)
+                {
+                    stringSnippet = match.Groups[1].Value;
+
+                    // Check for at least one unescaped double quote
+                    if (regexUnescaped.IsMatch(stringSnippet))
+                    {
+                        // replace all unescaped double quotes with escaped double quotes
+                        var escapedSnipped = regexUnescaped.Replace(stringSnippet, "\\\"");
+
+                        // replace the original match with the escaped match
+                        decodedWebPart = decodedWebPart.Replace(stringSnippet, escapedSnipped);
+                    }
+                }
+            }
+
+            return decodedWebPart;
+        }
+
+        private static bool SafeDeserializeDecoded(string decodedWebPart, out JsonElement wpJObject)
+        {
+            while (true)
+            {
+                try
+                {
+                    wpJObject = JsonSerializer.Deserialize<JsonElement>(decodedWebPart);
+                    return true;
+                }
+                catch (JsonException ex)
+                {
+                    // Try to fix decoded double quote
+                    if ((ex.Message.Contains("is invalid after a value")
+                      || ex.Message.Contains("is an invalid start of a property name"))
+                     && ex.LineNumber == 0
+                     && ex.BytePositionInLine > 1
+                     )
+                    {
+                        var bytes = Encoding.UTF8.GetBytes(decodedWebPart);
+                        if (ex.BytePositionInLine < bytes.Length)
+                        {
+                            var replacedQuote = false;
+                            for (int pos = (int)ex.BytePositionInLine.Value - 1; pos > 0; pos--)
+                            {
+                                if (Char.IsWhiteSpace((char)bytes[pos])
+                                 || bytes[pos] == ',')
+                                    continue;
+                                if (bytes[pos] == '"')
+                                {
+                                    // Found a double quote we can try to escape
+                                    //
+                                    var builder = new StringBuilder(decodedWebPart.Length + 1);
+                                    builder.Append(Encoding.UTF8.GetString(bytes, 0, pos));
+                                    builder.Append("\\\"");
+                                    builder.Append(Encoding.UTF8.GetString(bytes, pos + 1, bytes.Length - pos - 1));
+                                    replacedQuote = true;
+                                    decodedWebPart = builder.ToString();
+                                }
+                                break;
+                            }
+                            if (replacedQuote)
+                            {
+                                continue;
+                            }
+                        }
+                    }
+
+                    // If we reach here then we cannot fix the issue, so return false
+                    // and set the wpJObject to an empty JsonElement
+                    //
+                    wpJObject = new JsonElement();
+                    return false;
+                }
+            }
+        }
+
         private void SetPropertiesJson(JsonElement parsedJson)
         {
             if (parsedJson.ValueKind == JsonValueKind.Null)
@@ -667,36 +858,18 @@ namespace PnP.Core.Model.SharePoint
 
             propertiesJson = parsedJson.ToString();
 
+            JsonElement wpConfigRoot = parsedJson;
             if (parsedJson.TryGetProperty("webPartData", out JsonElement webPartData))
             {
-                if (webPartData.TryGetProperty("properties", out JsonElement properties))
+                wpConfigRoot = webPartData;
+                if (wpConfigRoot.TryGetProperty("properties", out JsonElement properties))
                 {
                     Properties = properties;
-                }
-
-                if (webPartData.TryGetProperty("dataVersion", out JsonElement dataVersion))
-                {
-                    this.dataVersion = dataVersion.GetString().Trim('"');
-                }
-
-                if (webPartData.TryGetProperty("serverProcessedContent", out JsonElement serverProcessedContent))
-                {
-                    ServerProcessedContent = serverProcessedContent;
-                }
-
-                if (webPartData.TryGetProperty("dynamicDataPaths", out JsonElement dynamicDataPaths))
-                {
-                    DynamicDataPaths = dynamicDataPaths;
-                }
-
-                if (webPartData.TryGetProperty("dynamicDataValues", out JsonElement dynamicDataValues))
-                {
-                    DynamicDataValues = dynamicDataValues;
                 }
             }
             else
             {
-                if (parsedJson.TryGetProperty("properties", out JsonElement properties))
+                if (wpConfigRoot.TryGetProperty("properties", out JsonElement properties))
                 {
                     Properties = properties;
                 }
@@ -704,25 +877,40 @@ namespace PnP.Core.Model.SharePoint
                 {
                     Properties = parsedJson;
                 }
+            }
 
-                if (parsedJson.TryGetProperty("dataVersion", out JsonElement dataVersion))
-                {
-                    this.dataVersion = dataVersion.GetString().Trim('"');
-                }
+            if (wpConfigRoot.TryGetProperty("dataVersion", out JsonElement dataVersion))
+            {
+                this.dataVersion = dataVersion.GetString().Trim('"');
+            }
 
-                if (parsedJson.TryGetProperty("serverProcessedContent", out JsonElement serverProcessedContent))
-                {
-                    ServerProcessedContent = serverProcessedContent;
-                }
+            if (wpConfigRoot.TryGetProperty("serverProcessedContent", out JsonElement serverProcessedContent))
+            {
+                ServerProcessedContent = serverProcessedContent;
+            }
 
-                if (parsedJson.TryGetProperty("dynamicDataPaths", out JsonElement dynamicDataPaths))
-                {
-                    DynamicDataPaths = dynamicDataPaths;
-                }
+            if (wpConfigRoot.TryGetProperty("dynamicDataPaths", out JsonElement dynamicDataPaths))
+            {
+                DynamicDataPaths = dynamicDataPaths;
+            }
 
-                if (parsedJson.TryGetProperty("dynamicDataValues", out JsonElement dynamicDataValues))
+            if (wpConfigRoot.TryGetProperty("dynamicDataValues", out JsonElement dynamicDataValues))
+            {
+                DynamicDataValues = dynamicDataValues;
+            }
+
+            if (wpConfigRoot.TryGetProperty("flexibleLayoutPosition", out JsonElement flexibleLayoutPosition))
+            {
+                FlexibleLayoutPosition = new ControlFlexLayoutPosition
                 {
-                    DynamicDataValues = dynamicDataValues;
+                    XPos = flexibleLayoutPosition.GetProperty("lg").GetProperty("x").GetInt32(),
+                    YPos = flexibleLayoutPosition.GetProperty("lg").GetProperty("y").GetInt32(),
+                    Width = flexibleLayoutPosition.GetProperty("lg").GetProperty("w").GetInt32(),
+                    Height = flexibleLayoutPosition.GetProperty("lg").GetProperty("h").GetInt32()
+                };
+                if (flexibleLayoutPosition.TryGetProperty("groupId", out JsonElement groupId))
+                {
+                    FlexibleLayoutPosition.WpGroupId = Guid.TryParse(groupId.GetString(), out var wpGroupId) ? wpGroupId : null;
                 }
             }
         }
